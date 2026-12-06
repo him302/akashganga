@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# original 58 MB Tripo export (the site uses src/assets/astronaut-web.glb)
+backup/
+.claude/
+*.log
+.DS_Store

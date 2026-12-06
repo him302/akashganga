@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cosmic Odyssey — A Journey Beyond the Known Universe</title>
+    <link rel="stylesheet" href="/src/styles/global.css" />
+    <link rel="stylesheet" href="/src/styles/interface.css" />
+  </head>
+  <body>
+    <canvas id="webgl"></canvas>
+
+    <!-- illumination overlay used by the energy transition -->
+    <div id="flash" class="flash"></div>
+
+    <!-- no text: only a small sound toggle (muted by default) -->
+    <div class="ui" id="ui">
+      <button class="ui__sound" id="sound" aria-pressed="false" aria-label="Toggle sound">
+        <span class="ui__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </button>
+    </div>
+
+    <!-- scroll track: its height is the length of the journey -->
+    <div id="journey" class="journey-track"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Luna · Beyond the Edge</title>
+    <link rel="stylesheet" href="/src/moon.css" />
+  </head>
+  <body>
+    <canvas id="moon-gl"></canvas>
+
+    <div id="moon-loader" class="moon-loader">
+      <span class="moon-loader__label">Rendering lunar surface</span>
+      <span class="moon-loader__value" id="moon-progress">0%</span>
+      <span class="moon-loader__bar"><span id="moon-bar"></span></span>
+    </div>
+
+    <nav class="moon-nav">
+      <a href="/" class="moon-nav__back">← EDGE/01</a>
+      <span class="moon-nav__meta" id="moon-alt">ALT 384,400 km</span>
+    </nav>
+
+    <main class="moon-scroll">
+      <section class="moon-sec">
+        <p class="moon-sec__eyebrow">01 · Earth's companion</p>
+        <h1 class="moon-sec__title">Luna</h1>
+        <p class="moon-sec__copy">3,474 km across. Four and a half billion years of impacts, preserved in airless silence.</p>
+        <p class="moon-sec__hint">Scroll to approach</p>
+      </section>
+      <section class="moon-sec">
+        <p class="moon-sec__eyebrow">02 · Highlands</p>
+        <h2 class="moon-sec__title">The bright crust</h2>
+        <p class="moon-sec__copy">Pale anorthosite uplands, saturated with craters — the oldest surviving terrain on the Moon.</p>
+      </section>
+      <section class="moon-sec">
+        <p class="moon-sec__eyebrow">03 · Maria</p>
+        <h2 class="moon-sec__title">Seas of basalt</h2>
+        <p class="moon-sec__copy">Dark plains where lava flooded giant impact basins three to four billion years ago.</p>
+      </section>
+      <section class="moon-sec">
+        <p class="moon-sec__eyebrow">04 · Terminator</p>
+        <h2 class="moon-sec__title">Where day ends</h2>
+        <p class="moon-sec__copy">Along the line between light and night, a low Sun throws every crater rim into stark relief.</p>
+      </section>
+      <section class="moon-sec">
+        <p class="moon-sec__eyebrow">05 · Surface</p>
+        <h2 class="moon-sec__title">Regolith</h2>
+        <p class="moon-sec__copy">Shattered rock and dust metres deep, untouched by wind or water. Drag to look around.</p>
+      </section>
+    </main>
+
+    <script type="module" src="/src/moonMain.js"></script>
+  </body>
+</html>
