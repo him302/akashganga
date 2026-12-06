@@ -17,7 +17,7 @@ const VH_PER_WORLD = 380;
 
 export function setupScroll(journey) {
   const track = document.getElementById('journey');
-  track.style.height = `${journey.count * VH_PER_WORLD + 100}vh`;
+  track.style.height = `${journey.totalSpan * VH_PER_WORLD + 100}vh`;
 
   ScrollTrigger.create({
     trigger: track,

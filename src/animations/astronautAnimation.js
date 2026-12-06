@@ -37,6 +37,10 @@ export class AstronautMotion {
     // full-body key poses blended over the procedural result, in order:
     // [{ pose: { bone: [rx, ry, rz] }, weight }]
     this.overlays = [];
+    // heel strikes: onStep(side, footBone) fires on each footfall of walk/run
+    this.onStep = null;
+    // suit physics: the chest/backpack and helmet lag behind vertical motion
+    this.spring = { x: 0, v: 0, lastY: null };
     this.basePos = new THREE.Vector3();
     this.baseQuat = new THREE.Quaternion();
     this.tumbleAxis = new THREE.Vector3(0.35, 1, 0.2).normalize();
@@ -192,6 +196,14 @@ export class AstronautMotion {
         P[n] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
       }
     }
+    // secondary motion: backpack/chest and helmet settle after each bounce
+    const sx = this.spring.x;
+    if (sx) {
+      (P.chest || (P.chest = [0, 0, 0]))[2] += sx * 0.6;
+      (P.head || (P.head = [0, 0, 0]))[2] += sx * 1.2;
+      (P.shoulderL || (P.shoulderL = [0, 0, 0]))[0] += Math.abs(sx) * 0.5;
+      (P.shoulderR || (P.shoulderR = [0, 0, 0]))[0] -= Math.abs(sx) * 0.5;
+    }
     this.pose = P;
     this.astro.setPose(P);
   }
@@ -207,7 +219,16 @@ export class AstronautMotion {
       const running = w.run > 0;
       const cycle = running ? 2.6 : STRIDE_CYCLE;
       const maxCadence = running ? 2.9 : 1.2; // cycles/s: fast scrolling never turns into a blur of legs
-      this.phase = (this.phase + Math.min(dist / cycle, maxCadence * dt) * TAU) % TAU;
+      const before = this.phase;
+      const adv = Math.min(dist / cycle, maxCadence * dt) * TAU;
+      this.phase = (this.phase + adv) % TAU;
+      // footfalls: just after each hip reaches its forward extreme
+      if (this.onStep && adv > 0 && this.gait > 0.3) {
+        for (const [side, at] of [['L', Math.PI / 2 + 0.3], ['R', Math.PI * 1.5 + 0.3]]) {
+          const a = (at - before + TAU) % TAU;
+          if (a > 0 && a <= adv) this.onStep(side, this.astro.bones[`foot${side}`]);
+        }
+      }
       const speed = dt > 0 ? dist / dt : 0;
       const target = w.walk > 0 || running ? THREE.MathUtils.clamp(speed / (running ? 1.2 : 0.35), 0, 1) : 0;
       this.gait += (target - this.gait) * (1 - Math.exp(-dt * (target > this.gait ? 8 : 3)));
@@ -247,6 +268,18 @@ export class AstronautMotion {
     // rotate about the pivot instead of the feet
     this._pv.copy(this.pivot).applyQuaternion(r.quaternion);
     r.position.add(this.pivot).sub(this._pv);
+
+    // ---- suit physics: damped spring driven by vertical acceleration ----
+    const sp = this.spring;
+    if (sp.lastY !== null && dt > 0) {
+      const vy = (r.position.y - sp.lastY) / dt;
+      sp.target = THREE.MathUtils.clamp(-(vy - (sp.lastVy ?? vy)) * 0.012, -0.12, 0.12);
+      sp.lastVy = vy;
+      const k = 140, c = 9;
+      sp.v += ((sp.target - sp.x) * k - sp.v * c) * dt;
+      sp.x += sp.v * dt;
+    }
+    sp.lastY = r.position.y;
 
     this._limbs(time, dt);
     this.astro.update(time, dt);

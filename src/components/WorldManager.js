@@ -15,7 +15,8 @@ import { TRANSITION } from './TransitionPass.js';
  * that is not ready yet.
  */
 export const WORLDS = [
-  { key: 'origin', load: () => import('../worlds/OriginWorld.js').then((m) => m.OriginWorld), out: TRANSITION.HYPERSPACE },
+  // span: how much scroll the world gets (the opening film is longer)
+  { key: 'escape', load: () => import('../worlds/EscapeWorld.js').then((m) => m.EscapeWorld), out: TRANSITION.HYPERSPACE, span: 2.6 },
   { key: 'zero-gravity', load: () => import('../worlds/ZeroGravityWorld.js').then((m) => m.ZeroGravityWorld), out: TRANSITION.DISSOLVE },
   { key: 'dreamscape', load: () => import('../worlds/DreamscapeWorld.js').then((m) => m.DreamscapeWorld), out: null },
 ];
@@ -31,6 +32,8 @@ export class WorldManager {
     this.instances = WORLDS.map(() => null);
     this.building = WORLDS.map(() => null);
     this.count = WORLDS.length;
+    this.spans = WORLDS.map((w) => w.span || 1);
+    this.totalSpan = this.spans.reduce((a, b) => a + b, 0);
     this.target = 0;
     this.g = 0;
     this.time = 0;
@@ -72,7 +75,11 @@ export class WorldManager {
 
   /** Scroll target in [0, 1]. */
   setTarget(t) {
-    this.target = t * this.count;
+    // scroll is distributed by span; g stays one unit per world
+    let s = THREE.MathUtils.clamp(t, 0, 1) * this.totalSpan;
+    let i = 0;
+    while (i < this.count - 1 && s > this.spans[i]) s -= this.spans[i++];
+    this.target = i + Math.min(1, s / this.spans[i]);
   }
 
   _limit() {

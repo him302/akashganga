@@ -12,7 +12,7 @@
  * Each world retunes the drone so every destination has its own atmosphere.
  */
 const WORLD_TONES = [
-  { root: 49.0, cutoff: 260, air: 0.05 }, //  origin - warm, low city hum
+  { root: 46.25, cutoff: 220, air: 0.04 }, // escape - dark road, low hum
   { root: 41.2, cutoff: 170, air: 0.025 }, // zero gravity - deep and empty
   { root: 55.0, cutoff: 420, air: 0.06 }, //  dreamscape - open, airy
 ];
@@ -160,6 +160,35 @@ export class AudioEngine {
     if (!this.enabled) return;
     this._sub(this.ctx.currentTime, 140, 38, 1.6, 0.7);
     this.shimmer();
+  }
+
+  /** A heavy footfall: sub-bass hit, a dull body thump and a spray of grit. */
+  impact(strength = 1) {
+    if (!this.enabled) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    this._sub(t, 95, 30, 1.4 * strength + 0.3, 0.9 * strength);
+    this._sub(t, 210, 70, 0.18, 0.35 * strength);
+    const src = ctx.createBufferSource();
+    src.buffer = this._noise(1.2);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(2400, t);
+    f.frequency.exponentialRampToValueAtTime(200, t + 0.9);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32 * strength, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+    src.connect(f).connect(g);
+    g.connect(this.master);
+    g.connect(this.verb);
+    src.start(t);
+    src.stop(t + 1.2);
+  }
+
+  /** A light running step. */
+  step() {
+    if (!this.enabled) return;
+    this._sub(this.ctx.currentTime, 120, 55, 0.16, 0.12);
   }
 
   _sub(t, from, to, dur, vol) {

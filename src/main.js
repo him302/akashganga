@@ -14,6 +14,8 @@ import { AudioEngine } from './components/AudioEngine.js';
 import { createApproachTimeline, createContactTimeline, createReleaseTimeline } from './animations/handAnimation.js';
 import { createEnergyTimeline } from './animations/loadingTransition.js';
 import { setupScroll } from './animations/scrollAnimation.js';
+import { createCinemaPass, applyCinema } from './components/CinemaPass.js';
+import { events } from './utils/events.js';
 
 /*
  * COSMIC ODYSSEY
@@ -88,6 +90,9 @@ const distortion = new ShaderPass({
 composer.addPass(renderPass);
 composer.addPass(journeyPass);
 composer.addPass(bloom);
+// film lens: motion blur, focus, light shafts, flare, grain
+const cinemaPass = createCinemaPass();
+composer.addPass(cinemaPass);
 composer.addPass(distortion);
 composer.addPass(new OutputPass());
 
@@ -103,6 +108,8 @@ soundBtn.addEventListener('click', async () => {
 journey.on('world', (i) => {
   audio.setWorld(i);
 });
+events.on('impact', (s) => audio.impact(s));
+events.on('step', () => audio.step());
 journey.on('transition', (mode) => (mode === TRANSITION.HYPERSPACE ? audio.whoosh() : audio.shimmer()));
 
 /* ---------------- sequence ---------------- */
@@ -160,6 +167,7 @@ function frame() {
   const t = clock.elapsedTime;
   if (inJourney) journey.update(t, dt);
   else loading.update(t, dt);
+  applyCinema(cinemaPass, inJourney ? journey.current?.cinema : null, t, window.innerWidth / window.innerHeight);
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -175,4 +183,4 @@ window.addEventListener('resize', () => {
 });
 
 // expose for debugging in the console
-window.__space = { loading, journey, renderer, bloom, gsap };
+window.__space = { loading, journey, renderer, composer, bloom, cinemaPass, gsap };
