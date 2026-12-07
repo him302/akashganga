@@ -37,36 +37,54 @@ const size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
 const cell = size / CELLS;
 const UVC = 512; // uv grid: separates islands that share a position (seams)
 
-const map = new Map();
-const remap = new Uint32Array(nv);
-const acc = []; // [px,py,pz,nx,ny,nz,u,v,count]
+// Two-level clustering. The position cell alone decides where a vertex goes
+// (and its normal), so both sides of a UV seam weld to the exact same point.
+// The UV cell only splits the vertex so each texture island keeps its own uv.
+// (Averaging positions per (position, uv) cluster opened cracks along every seam.)
+const posMap = new Map();
+const pAcc = []; // [px,py,pz,nx,ny,nz,count] per position cell
+const pid = new Uint32Array(nv);
 for (let i = 0; i < nv; i++) {
   const cx = Math.floor((P[i * 3] - min[0]) / cell), cy = Math.floor((P[i * 3 + 1] - min[1]) / cell), cz = Math.floor((P[i * 3 + 2] - min[2]) / cell);
+  const key = `${cx},${cy},${cz}`;
+  let id = posMap.get(key);
+  if (id === undefined) { id = pAcc.length / 7; posMap.set(key, id); pAcc.push(0, 0, 0, 0, 0, 0, 0); }
+  const o = id * 7;
+  pAcc[o] += P[i * 3]; pAcc[o + 1] += P[i * 3 + 1]; pAcc[o + 2] += P[i * 3 + 2];
+  pAcc[o + 3] += N[i * 3]; pAcc[o + 4] += N[i * 3 + 1]; pAcc[o + 5] += N[i * 3 + 2];
+  pAcc[o + 6]++;
+  pid[i] = id;
+}
+const map = new Map();
+const remap = new Uint32Array(nv);
+const acc = []; // [positionCell, u, v, count]
+for (let i = 0; i < nv; i++) {
   const cu = Math.floor(T[i * 2] * UVC / 8), cv = Math.floor(T[i * 2 + 1] * UVC / 8);
-  const key = `${cx},${cy},${cz},${cu},${cv}`;
+  const key = `${pid[i]},${cu},${cv}`;
   let id = map.get(key);
-  if (id === undefined) { id = acc.length / 9; map.set(key, id); acc.push(0, 0, 0, 0, 0, 0, 0, 0, 0); }
-  const o = id * 9;
-  acc[o] += P[i * 3]; acc[o + 1] += P[i * 3 + 1]; acc[o + 2] += P[i * 3 + 2];
-  acc[o + 3] += N[i * 3]; acc[o + 4] += N[i * 3 + 1]; acc[o + 5] += N[i * 3 + 2];
-  acc[o + 6] += T[i * 2]; acc[o + 7] += T[i * 2 + 1]; acc[o + 8]++;
+  if (id === undefined) { id = acc.length / 4; map.set(key, id); acc.push(pid[i], 0, 0, 0); }
+  const o = id * 4;
+  acc[o + 1] += T[i * 2]; acc[o + 2] += T[i * 2 + 1]; acc[o + 3]++;
   remap[i] = id;
 }
-const outV = acc.length / 9;
+const outV = acc.length / 4;
 const pos = new Float32Array(outV * 3), nor = new Float32Array(outV * 3), uv = new Float32Array(outV * 2);
 for (let v = 0; v < outV; v++) {
-  const o = v * 9, c = acc[o + 8];
-  pos.set([acc[o] / c, acc[o + 1] / c, acc[o + 2] / c], v * 3);
-  const l = Math.hypot(acc[o + 3], acc[o + 4], acc[o + 5]) || 1;
-  nor.set([acc[o + 3] / l, acc[o + 4] / l, acc[o + 5] / l], v * 3);
-  uv.set([acc[o + 6] / c, acc[o + 7] / c], v * 2);
+  const o = v * 4, q = acc[o] * 7, c = pAcc[q + 6];
+  pos.set([pAcc[q] / c, pAcc[q + 1] / c, pAcc[q + 2] / c], v * 3);
+  const l = Math.hypot(pAcc[q + 3], pAcc[q + 4], pAcc[q + 5]) || 1;
+  nor.set([pAcc[q + 3] / l, pAcc[q + 4] / l, pAcc[q + 5] / l], v * 3);
+  uv.set([acc[o + 1] / acc[o + 3], acc[o + 2] / acc[o + 3]], v * 2);
 }
 const tris = [];
 const seen = new Set();
 for (let t = 0; t < I.length; t += 3) {
   const a = remap[I[t]], b = remap[I[t + 1]], c = remap[I[t + 2]];
-  if (a === b || b === c || a === c) continue;
-  const s = [a, b, c].sort((x, y) => x - y).join(',');
+  // degenerate / duplicate tests use the welded position, not the uv-split vertex
+  const pa = acc[a * 4], pb = acc[b * 4], pc = acc[c * 4];
+  if (pa === pb || pb === pc || pa === pc) continue;
+  const m = Math.min(pa, pb, pc); // rotate so the smallest comes first, keeping winding
+  const s = m === pa ? `${pa},${pb},${pc}` : m === pb ? `${pb},${pc},${pa}` : `${pc},${pa},${pb}`;
   if (seen.has(s)) continue;
   seen.add(s);
   tris.push(a, b, c);

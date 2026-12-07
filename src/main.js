@@ -12,14 +12,19 @@ import { WorldManager } from './components/WorldManager.js';
 import { TransitionPass, TRANSITION } from './components/TransitionPass.js';
 import { AudioEngine } from './components/AudioEngine.js';
 import { createApproachTimeline, createContactTimeline, createReleaseTimeline } from './animations/handAnimation.js';
-import { createEnergyTimeline } from './animations/loadingTransition.js';
+import { createEnergyTimeline, createRevealTimeline, primeContact } from './animations/loadingTransition.js';
 import { setupScroll } from './animations/scrollAnimation.js';
 import { createCinemaPass, applyCinema } from './components/CinemaPass.js';
+import { createCelestialMapPass } from './components/CelestialMapPass.js';
+import { createGlarePass } from './components/GlarePass.js';
 import { events } from './utils/events.js';
+import { INTRO_SEC, P_INTRO } from './worlds/escapeTiming.js';
 
 /*
  * COSMIC ODYSSEY
  *   intro   two cosmic hands touch; the spark becomes light   (LoadingScene)
+ *   opening the astronaut's escape plays by itself; the page cannot scroll
+ *           until he floats in zero gravity                         (playOpening)
  *   journey one continuous, scroll-driven film through the worlds (WorldManager)
  */
 
@@ -95,6 +100,13 @@ const cinemaPass = createCinemaPass();
 composer.addPass(cinemaPass);
 composer.addPass(distortion);
 composer.addPass(new OutputPass());
+// the opening's star-map background, laid in after tone mapping (exact pixels)
+const celestial = createCelestialMapPass();
+composer.addPass(celestial);
+// the full-screen glare: born at the fingertips, last in the chain (true white)
+const glare = createGlarePass();
+composer.addPass(glare);
+const _contactNdc = new THREE.Vector3();
 
 /* ---------------- DOM / audio ---------------- */
 const flash = document.getElementById('flash');
@@ -115,24 +127,98 @@ journey.on('transition', (mode) => (mode === TRANSITION.HYPERSPACE ? audio.whoos
 /* ---------------- sequence ---------------- */
 const params = new URLSearchParams(location.search);
 const SKIP_INTRO = params.has('skip');
+const NO_OPENING = params.has('nointro'); // dev: straight to the scroll-driven part
 let inJourney = false;
+
+/* ---------------- the automatic opening ----------------
+ * Time-based: run -> jump -> slow motion -> thrust -> ascent -> zero-g. It
+ * plays on its own clock (paused while the tab is hidden) and the page is
+ * locked: wheel, touch and keys are swallowed so nothing can advance the
+ * journey. When he floats, the lock lifts and ScrollTrigger takes over from
+ * exactly where the opening ended. */
+const opening = { t: 0, playing: false, done: false };
+const swallow = (e) => e.preventDefault();
+const SCROLL_KEYS = new Set([' ', 'Spacebar', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
+const swallowKeys = (e) => {
+  if (SCROLL_KEYS.has(e.key)) e.preventDefault();
+};
+function lockScroll(on) {
+  document.documentElement.classList.toggle('is-locked', on);
+  const fn = on ? addEventListener : removeEventListener;
+  fn('wheel', swallow, { passive: false });
+  fn('touchmove', swallow, { passive: false });
+  fn('keydown', swallowKeys);
+  if (on) window.scrollTo(0, 0);
+}
+
+async function playOpening(world) {
+  lockScroll(true);
+  // nothing starts before the astronaut is in and every effect is compiled
+  await modelReady;
+  await new Promise((r) => requestAnimationFrame(r));
+  if (renderer.compileAsync) {
+    const restore = world.prewarm();
+    try {
+      await renderer.compileAsync(world.scene, world.camera);
+    } finally {
+      restore();
+    }
+  }
+  if (NO_OPENING) return finishOpening();
+  opening.t = 0;
+  opening.playing = true;
+}
+
+function stepOpening(dt) {
+  if (!opening.playing || document.hidden) return;
+  opening.t += dt;
+  journey.setAuto(Math.min(1, opening.t / INTRO_SEC) * P_INTRO);
+  if (opening.t >= INTRO_SEC) finishOpening();
+}
+
+function finishOpening() {
+  opening.playing = false;
+  opening.done = true;
+  journey.setAuto(P_INTRO);
+  journey.endAuto();
+  const world = journey.instances[0];
+  if (world) world.introDone = Math.max(1e-3, clock.elapsedTime);
+  lockScroll(false);
+  window.scrollTo(0, 0); // the scroll starts where the opening ended
+  setupScroll(journey);
+  document.documentElement.classList.add('is-free');
+  const cue = () => {
+    document.documentElement.classList.add('has-scrolled');
+    removeEventListener('scroll', cue);
+  };
+  addEventListener('scroll', cue, { passive: true });
+}
 
 // the first world is built while the hands reach for each other
 const firstWorld = journey.build(0);
 
-function startJourney({ instant = false } = {}) {
+async function startJourney({ instant = false } = {}) {
   inJourney = true;
   renderPass.enabled = false;
   journeyPass.enabled = true;
   distortion.enabled = false;
+  celestial.enabled = false;
   loading.scene.visible = false;
   document.documentElement.classList.add('is-journey');
-  setupScroll(journey);
-  if (instant) flash.style.opacity = 0;
-  else gsap.to(flash, { opacity: 0, duration: 2.6, ease: 'power2.out', delay: 0.1 });
-  // everything else is built progressively in the background - after the
-  // reveal, so the (brief) generation hitch never lands on the flash fade
-  setTimeout(() => journey.buildAll(), instant ? 0 : 3200);
+  flash.style.opacity = 0;
+  const opened = firstWorld.then(playOpening);
+  if (instant) {
+    setTimeout(() => journey.buildAll(), 0);
+    return;
+  }
+  // E: hold the white while the next world compiles and renders underneath
+  // (at least briefly, at most a few seconds), so no loading gap ever shows
+  const hold = (ms) => new Promise((r) => setTimeout(r, ms));
+  await Promise.all([hold(420), Promise.race([opened, hold(4000)])]);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // two real frames of it
+  // F: the light dissolves and the world emerges from it; everything else
+  // is built progressively afterwards, so its hitch never lands on the reveal
+  createRevealTimeline({ glare, onDone: () => journey.buildAll() }).play();
 }
 
 async function runIntro() {
@@ -141,7 +227,11 @@ async function runIntro() {
   approach.play();
 
   await Promise.all([approachDone, modelReady, firstWorld]);
-  await new Promise((resolve) => createContactTimeline(loading.left, loading.right, resolve).play());
+  await new Promise((resolve) =>
+    createContactTimeline(loading.left, loading.right, resolve, {
+      onNear: () => primeContact(loading.energy, loading.contactLight),
+    }).play()
+  );
 
   // ---- the moment of contact ----
   audio.pulse();
@@ -149,15 +239,15 @@ async function runIntro() {
   createEnergyTimeline({
     energy: loading.energy,
     contactLight: loading.contactLight,
-    flashEl: flash,
+    glare,
     bloomPass: bloom,
-    backdrop: loading.backdrop,
+    celestial,
     distortion,
     onWhiteout: () => startJourney(),
   }).play();
 }
 
-if (SKIP_INTRO) firstWorld.then(() => startJourney({ instant: true }));
+if (SKIP_INTRO) Promise.all([firstWorld, modelReady]).then(() => startJourney({ instant: true }));
 else runIntro();
 
 /* ---------------- loop ---------------- */
@@ -165,8 +255,18 @@ const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
-  if (inJourney) journey.update(t, dt);
-  else loading.update(t, dt);
+  if (inJourney) {
+    stepOpening(dt);
+    journey.update(t, dt);
+  }
+  else {
+    loading.update(t, dt);
+    celestial.uniforms.uTime.value = t;
+    // the glare is centred on the contact point exactly as it lands on screen
+    _contactNdc.copy(loading.contactPoint).project(loading.camera);
+    glare.uniforms.uCenter.value.set(_contactNdc.x * 0.5 + 0.5, _contactNdc.y * 0.5 + 0.5);
+  }
+  glare.uniforms.uTime.value = t;
   applyCinema(cinemaPass, inJourney ? journey.current?.cinema : null, t, window.innerWidth / window.innerHeight);
   composer.render();
   requestAnimationFrame(frame);
@@ -180,7 +280,9 @@ window.addEventListener('resize', () => {
   loading.resize(w, h);
   journey.resize(w, h);
   distortion.uniforms.uAspect.value = w / h;
+  celestial.uniforms.uAspect.value = w / h;
+  glare.uniforms.uAspect.value = w / h;
 });
 
 // expose for debugging in the console
-window.__space = { loading, journey, renderer, composer, bloom, cinemaPass, gsap };
+window.__space = { loading, journey, renderer, composer, bloom, cinemaPass, celestial, glare, gsap, opening };

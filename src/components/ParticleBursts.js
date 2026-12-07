@@ -117,6 +117,18 @@ export class ParticleBursts {
     this._dirty.push([start, n]);
   }
 
+  /** Scrolled back in time: particles born after `t` never happened. */
+  rewind(t) {
+    let any = false;
+    for (let i = 0; i < this.count; i++) {
+      if (this.aInfo[i * 4] > t) {
+        this.aInfo[i * 4] = -1e6;
+        any = true;
+      }
+    }
+    if (any) this._dirty.push([0, this.count + 1]); // forces a full upload
+  }
+
   update(time) {
     this.time.value = time;
     if (!this._dirty.length) return;
@@ -125,7 +137,7 @@ export class ParticleBursts {
     let whole = false;
     let lo = Infinity, hi = 0;
     for (const [s, n] of this._dirty) {
-      if (s + n > this.count) whole = true;
+      if (s + n >= this.count) whole = true;
       lo = Math.min(lo, s);
       hi = Math.max(hi, s + n);
     }

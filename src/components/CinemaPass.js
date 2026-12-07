@@ -13,11 +13,17 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
  *   rays     volumetric light shafts radiating from `sun` (screen UV)
  *   flare    controlled lens ghosts + halo from the same light
  *   chroma   lateral chromatic aberration toward the frame edges
+ *   bh, lens gravitational lensing around a black hole: bh = (u, v, radius)
+ *            in screen space, lens = strength (light bends around the shadow)
+ *   heat     heat haze: shimmering refraction along a plume that starts at
+ *            heatPos and runs along heatDir (both screen UV)
  *   vignette, grain
  */
 export const CINEMA_DEFAULTS = {
   blur: 0, dof: 0, focus: new THREE.Vector2(0.5, 0.5), rays: 0, flare: 0,
   sun: new THREE.Vector2(0.5, 0.5), sunVisible: 0, chroma: 0.0015, vignette: 0.28, grain: 0.035,
+  bh: new THREE.Vector3(0.5, 0.5, 0), lens: 0,
+  heat: 0, heatPos: new THREE.Vector2(0.5, 0.5), heatDir: new THREE.Vector2(0, -0.1),
 };
 
 export function createCinemaPass() {
@@ -36,18 +42,47 @@ export function createCinemaPass() {
       uChroma: { value: 0.0015 },
       uVignette: { value: 0.28 },
       uGrain: { value: 0.035 },
+      uBH: { value: new THREE.Vector3(0.5, 0.5, 0) },
+      uLens: { value: 0 },
+      uHeat: { value: 0 },
+      uHeatPos: { value: new THREE.Vector2(0.5, 0.5) },
+      uHeatDir: { value: new THREE.Vector2(0, -0.1) },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse;
       uniform float uAspect, uTime, uBlur, uDof, uRays, uFlare, uSunVis, uChroma, uVignette, uGrain;
       uniform vec2 uFocus, uSun;
+      uniform vec3 uBH; uniform float uLens;
+      uniform float uHeat; uniform vec2 uHeatPos, uHeatDir;
       varying vec2 vUv;
       float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       vec3 bright(vec2 uv){ vec3 c = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb; return min(max(c - 1.0, 0.0), vec3(1.2)); }
 
       void main(){
         vec2 uv = vUv;
+        // ---- gravitational lensing: light grazing the black hole is bent around it ----
+        if (uLens > 0.0 && uBH.z > 0.0) {
+          vec2 d = (uv - uBH.xy) * vec2(uAspect, 1.0);
+          float r = max(length(d), 1e-4);
+          float rs = uBH.z;
+          float bend = uLens * rs * rs / r * smoothstep(rs * 0.9, rs * 1.6, r) * exp(-r / (rs * 9.0));
+          uv -= (d / r) * bend / vec2(uAspect, 1.0);
+        }
+        // ---- heat haze behind the exhaust: hot air bends the light ----
+        if (uHeat > 0.0) {
+          vec2 ax = uHeatDir * vec2(uAspect, 1.0);
+          float L = max(length(ax), 1e-3);
+          vec2 dir = ax / L;
+          vec2 q = (uv - uHeatPos) * vec2(uAspect, 1.0);
+          float a = dot(q, dir) / L;                       // 0 at the nozzles -> 1 down the plume
+          float w = abs(dot(q, vec2(-dir.y, dir.x)));
+          float width = L * (0.12 + 0.3 * clamp(a, 0.0, 2.0));
+          float m = smoothstep(-0.05, 0.12, a) * (1.0 - smoothstep(1.2, 2.4, a)) * (1.0 - smoothstep(0.4, 1.0, w / width));
+          vec2 sp = vec2(a * 9.0 - uTime * 7.0, w / L * 14.0);
+          vec2 off = vec2(sin(sp.x * 3.1 + sp.y) + sin(sp.x * 5.7 - sp.y * 2.3), cos(sp.x * 2.3 - sp.y * 1.7) + sin(sp.x * 6.1 + sp.y * 0.7)) * 0.5;
+          uv += off * m * uHeat * 0.0045;
+        }
         vec2 toF = uv - uFocus;
         float df = length(toF * vec2(uAspect, 1.0));
         float jit = h12(gl_FragCoord.xy + uTime);
@@ -132,4 +167,9 @@ export function applyCinema(pass, cinema, time, aspect) {
   u.uChroma.value = c.chroma;
   u.uVignette.value = c.vignette;
   u.uGrain.value = c.grain;
+  u.uBH.value.copy(c.bh);
+  u.uLens.value = c.lens;
+  u.uHeat.value = c.heat;
+  u.uHeatPos.value.copy(c.heatPos);
+  u.uHeatDir.value.copy(c.heatDir);
 }

@@ -154,7 +154,7 @@ export class EnergyTransition {
     this.group.add(this.wave);
 
     this.wave2Mat = this.waveMat.clone();
-    this.wave2Mat.uniforms.uColor.value = new THREE.Color(0x9fb4ff);
+    this.wave2Mat.uniforms.uColor.value = new THREE.Color(0xe4dcff);
     this.wave2 = new THREE.Mesh(this.wave.geometry, this.wave2Mat);
     this.wave2.scale.setScalar(0.32);
     this.wave2.renderOrder = 9;
@@ -254,6 +254,14 @@ export class EnergyTransition {
       this.flareParts.push(g);
     });
     this.group.add(this.flare);
+  }
+
+  /** Show the (still tiny) core and halo before contact, without the burst. */
+  prime() {
+    if (this.group.visible) return;
+    this.particles.geometry.attributes.aLife.array.fill(0);
+    this.particles.geometry.attributes.aLife.needsUpdate = true;
+    this.group.visible = true;
   }
 
   /** Fire the particle burst (called at the moment of contact). */

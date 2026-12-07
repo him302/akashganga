@@ -51,7 +51,7 @@ export class LightningArcs {
             float core = exp(-vSide * vSide * 7.0);
             float glow = exp(-vSide * vSide * 1.6) * 0.45;
             vec3 col = mix(vec3(0.62, 0.45, 1.0), vec3(1.0, 0.98, 1.0), core);
-            col += vec3(0.45, 0.6, 1.0) * glow * 0.4; // subtle blue fringe
+            col += vec3(0.66, 0.56, 1.0) * glow * 0.4; // subtle violet fringe
             float a = (core + glow) * vFade * uIntensity;
             gl_FragColor = vec4(col * a * 2.4, a);
           }`,

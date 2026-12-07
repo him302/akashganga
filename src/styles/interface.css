@@ -96,3 +96,35 @@ html:not(.is-journey) .ui__sound { opacity: 0; pointer-events: none; }
 
 /* text-free chrome: only the sound icon, top right */
 .ui > .ui__sound { position: absolute; top: var(--pad); right: var(--pad); padding: 10px; }
+
+/* ---------- Titan arrival: live readouts in the corners ---------- */
+.titan-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  font-family: var(--display);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55), 0 0 2px rgba(0, 0, 0, 0.6);
+}
+.titan-hud.is-on { opacity: 1; }
+.titan-hud__c { position: absolute; display: flex; flex-direction: column; gap: 8px; max-width: 46vw; }
+.titan-hud__tl { top: calc(var(--pad) + 40px); left: var(--pad); }
+.titan-hud__tr { top: var(--pad); right: var(--pad); align-items: flex-end; text-align: right; }
+.titan-hud__bl { bottom: var(--pad); left: var(--pad); }
+.titan-hud__br { bottom: var(--pad); right: var(--pad); align-items: flex-end; text-align: right; }
+.titan-hud strong { font-size: 13px; font-weight: 700; letter-spacing: 0.42em; }
+.titan-hud span { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--ink-dim); margin-top: -4px; }
+.titan-hud em { font-style: normal; font-size: 10px; letter-spacing: 0.32em; color: #ffd27a; }
+.titan-hud dl { display: grid; grid-template-columns: auto auto; gap: 4px 14px; margin: 0; align-items: baseline; }
+.titan-hud__tr dl, .titan-hud__br dl { justify-items: end; }
+.titan-hud dt { font-size: 9px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ink-dim); }
+.titan-hud dd { margin: 0; font-size: 13px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .titan-hud dd { font-size: 11px; }
+  .titan-hud dt { font-size: 8px; letter-spacing: 0.18em; }
+  .titan-hud__c { gap: 5px; }
+  .titan-hud span { font-size: 12px; }
+}

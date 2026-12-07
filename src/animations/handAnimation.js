@@ -36,13 +36,21 @@ export function createApproachTimeline(left, right) {
  * Phase 2: the final, deliberate centimetre — fingertips touch.
  * @returns {gsap.core.Timeline}
  */
-export function createContactTimeline(left, right, onContact) {
+export function createContactTimeline(left, right, onContact, { onNear } = {}) {
   const tl = gsap.timeline({ paused: true });
   for (const ctrl of [left, right]) {
-    tl.to(ctrl.state, { approach: 1, duration: 1.25, ease: 'sine.inOut' }, 0);
+    // the last centimetre, slowing right down...
+    tl.to(ctrl.state, { approach: 0.996, duration: 1.15, ease: 'sine.inOut' }, 0);
     tl.to(ctrl.state, { alive: 0, duration: 1.0, ease: 'sine.out' }, 0);
   }
-  tl.call(onContact, null, 1.25);
+  // ...a held breath with the gap almost closed and light gathering in it
+  if (onNear) tl.call(onNear, null, 0.75);
+  for (const ctrl of [left, right]) {
+    tl.to(ctrl.state, { approach: 1, duration: 0.42, ease: 'power2.in' }, 1.5);
+    // contact: the fingertip pads press together, just slightly
+    tl.to(ctrl.state, { press: 1, duration: 0.14, ease: 'power2.out' }, 1.9);
+  }
+  tl.call(onContact, null, 1.92);
   return tl;
 }
 
@@ -50,6 +58,7 @@ export function createContactTimeline(left, right, onContact) {
 export function createReleaseTimeline(left, right) {
   const tl = gsap.timeline({ paused: true });
   for (const ctrl of [left, right]) {
+    tl.to(ctrl.state, { press: 0, duration: 0.3, ease: 'sine.out' }, 0.12);
     tl.to(ctrl.state, { approach: 0.82, duration: 2.4, ease: 'power2.out' }, 0.15);
     tl.to(ctrl.state, { point: 0.55, grip: 0.6, duration: 1.8, ease: 'sine.out' }, 0.25);
   }

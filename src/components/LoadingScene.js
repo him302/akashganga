@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { CosmicHand } from './CosmicHand.js';
 import { HandController } from './HandController.js';
 import { EnergyTransition } from './EnergyTransition.js';
-import { CosmicBackdrop } from './CosmicBackdrop.js';
 
 /*
  * Opening sequence, composed after the reference image: two translucent
  * cosmic hands reach toward each other along the screen diagonal - one from
  * the bottom-left, one from the top-right - and their index fingertips touch
  * at the exact centre of the frame, igniting the energy that becomes a world.
+ *
+ * The scene itself is only the hands and their energy on black: the
+ * celestial map behind them is its own layer (CelestialMapPass), composited
+ * at the end of the post chain.
  */
 export class LoadingScene {
   constructor(renderer) {
@@ -24,9 +27,6 @@ export class LoadingScene {
 
     // exact screen-centre contact point
     this.contactPoint = new THREE.Vector3(0, 0, -0.55);
-
-    this.backdrop = new CosmicBackdrop(this.camera, this.contactPoint);
-    this.scene.add(this.backdrop.group);
 
     // not a scene light (the hand shader is self-lit); its intensity drives
     // how strongly the spark illuminates both hands
@@ -84,7 +84,6 @@ export class LoadingScene {
   update(time, dt) {
     this.lower.update(time);
     this.upper.update(time);
-    this.backdrop.update(time);
 
     // spark light on the skin of both hands
     const e = this.energy.state;

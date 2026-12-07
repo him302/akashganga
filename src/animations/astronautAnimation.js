@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sprawl, SPRAWL_LEAN } from './floatPose.js';
 
 /*
  * Procedural, environment-dependent motion for the user's astronaut.
@@ -168,24 +169,10 @@ export class AstronautMotion {
       add('head', 0, 0.06 * Math.sin(t * 0.5), 0.12 + 0.05 * Math.sin(t - 1.2), sw);
     }
 
-    // ---------- weightless neutral posture ----------
+    // ---------- weightless sprawl (see floatPose.js) ----------
     if (flPose > 0) {
-      const d = (a, f, o) => Math.sin(time * f + o) * a; // slow independent drift
-      add('spine', d(0.03, 0.21, 1), d(0.04, 0.13, 2), -0.08 + d(0.04, 0.17, 0), flPose);
-      add('chest', 0, d(0.05, 0.11, 4), -0.04, flPose);
-      add('head', d(0.05, 0.19, 3), d(0.15, 0.09, 1), -0.12 + d(0.06, 0.23, 2), flPose);
-      add('thighL', 0.06 + d(0.05, 0.16, 0), 0, 0.5 + d(0.12, 0.19, 0.5), flPose);
-      add('thighR', -0.05 + d(0.05, 0.14, 2), 0, 0.42 + d(0.12, 0.17, 2.4), flPose);
-      add('kneeL', 0, 0, -0.85 + d(0.15, 0.23, 1.1), flPose);
-      add('kneeR', 0, 0, -0.7 + d(0.15, 0.21, 3.3), flPose);
-      add('footL', 0, 0, -0.2 + d(0.08, 0.3, 0.2), flPose);
-      add('footR', 0, 0, -0.25 + d(0.08, 0.27, 1.9), flPose);
-      add('shoulderL', 0.3 + d(0.08, 0.18, 0.3), d(0.1, 0.12, 1), 0.38 + d(0.14, 0.15, 0.9), flPose);
-      add('shoulderR', -0.26 + d(0.08, 0.16, 2.2), d(0.1, 0.14, 3), 0.3 + d(0.14, 0.13, 2.8), flPose);
-      add('elbowL', 0, 0, 0.7 + d(0.18, 0.22, 1.7), flPose);
-      add('elbowR', 0, 0, 0.62 + d(0.18, 0.2, 0.4), flPose);
-      add('handL', d(0.15, 0.31, 0), 0, 0.15 + d(0.12, 0.27, 1), flPose);
-      add('handR', d(0.15, 0.29, 2), 0, 0.12 + d(0.12, 0.25, 3), flPose);
+      const sp = sprawl(time);
+      for (const n in sp) add(n, sp[n][0], sp[n][1], sp[n][2], flPose);
     }
     // ---------- key-pose overlays (crouch, launch, ...) ----------
     for (const { pose, weight } of this.overlays) {
@@ -242,7 +229,8 @@ export class AstronautMotion {
       const f = w.float;
       r.position.y += Math.sin(time * 0.55) * 0.07 * f;
       r.position.x += Math.sin(time * 0.31 + 1.0) * 0.05 * f;
-      this._e.set(Math.sin(time * 0.23) * 0.16 * f, Math.sin(time * 0.17 + 0.5) * 0.12 * f, Math.sin(time * 0.29 + 2.0) * 0.14 * f);
+      // tipped back, as if lying on nothing, with a slow drift
+      this._e.set(Math.sin(time * 0.23) * 0.16 * f, Math.sin(time * 0.17 + 0.5) * 0.12 * f, (SPRAWL_LEAN + Math.sin(time * 0.29 + 2.0) * 0.14) * f);
       r.quaternion.multiply(this._q.setFromEuler(this._e));
     }
     if (w.tumble > 0) {

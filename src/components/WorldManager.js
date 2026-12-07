@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TRANSITION } from './TransitionPass.js';
+import { P_INTRO } from '../worlds/escapeTiming.js';
 
 /*
  * The journey: one continuous timeline across all destinations.
@@ -15,8 +16,9 @@ import { TRANSITION } from './TransitionPass.js';
  * that is not ready yet.
  */
 export const WORLDS = [
-  // span: how much scroll the world gets (the opening film is longer)
-  { key: 'escape', load: () => import('../worlds/EscapeWorld.js').then((m) => m.EscapeWorld), out: TRANSITION.HYPERSPACE, span: 2.6 },
+  // span: how much scroll the world gets. intro: the part of the world that
+  // plays automatically before the scroll takes over (it is never scrolled)
+  { key: 'escape', load: () => import('../worlds/EscapeWorld.js').then((m) => m.EscapeWorld), out: TRANSITION.HYPERSPACE, span: 1.5, intro: P_INTRO },
   { key: 'zero-gravity', load: () => import('../worlds/ZeroGravityWorld.js').then((m) => m.ZeroGravityWorld), out: TRANSITION.DISSOLVE },
   { key: 'dreamscape', load: () => import('../worlds/DreamscapeWorld.js').then((m) => m.DreamscapeWorld), out: null },
 ];
@@ -79,7 +81,18 @@ export class WorldManager {
     let s = THREE.MathUtils.clamp(t, 0, 1) * this.totalSpan;
     let i = 0;
     while (i < this.count - 1 && s > this.spans[i]) s -= this.spans[i++];
-    this.target = i + Math.min(1, s / this.spans[i]);
+    const lo = WORLDS[i].intro || 0;
+    this.target = i + lo + (1 - lo) * Math.min(1, s / this.spans[i]);
+  }
+
+  /** The automatic opening drives the progress directly: no scroll, no easing. */
+  setAuto(g) {
+    this.auto = true;
+    this.target = this.g = g;
+  }
+
+  endAuto() {
+    this.auto = false;
   }
 
   _limit() {
@@ -93,7 +106,7 @@ export class WorldManager {
     this.time = time;
     const goal = Math.min(this.target, this._limit());
     // cinematic inertia: the camera never jumps with the scroll wheel
-    this.g += (goal - this.g) * (1 - Math.exp(-dt * 2.4));
+    if (!this.auto) this.g += (goal - this.g) * (1 - Math.exp(-dt * 4.5)); // eased: smooth, no jumps, settles quickly
     const g = this.g;
 
     let i = Math.min(this.count - 1, Math.floor(g));

@@ -55,7 +55,7 @@ export class HandController {
   constructor(hand, { tipTarget, reachDir, palmNormal }) {
     this.hand = hand;
     this.tipTarget = tipTarget.clone();
-    this.state = { approach: 0, grip: 0, point: 0, alive: 1 };
+    this.state = { approach: 0, grip: 0, point: 0, alive: 1, press: 0 }; // press: fingertip pushed into contact
     this.seed = Math.random() * 100;
 
     const dir = reachDir.clone().normalize();
@@ -111,6 +111,14 @@ export class HandController {
     const s = this.state;
     this._applyPose(s.approach, s.grip, s.point);
     this._path(s.approach, this.hand.root.position);
+    if (s.press) {
+      // contact: the hand leans a fraction of a millimetre on, the fingertip
+      // pad gives and the last joint buckles very slightly
+      this.hand.root.position.addScaledVector(this.dir, s.press * 0.0011);
+      const idx = this.hand.fingers.index;
+      idx[idx.length - 1].rotateX(-s.press * 0.16);
+      idx[idx.length - 2]?.rotateX(s.press * 0.05);
+    }
 
     const amp = s.alive;
     if (amp > 0) {
