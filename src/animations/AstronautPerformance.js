@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sprawl, neutral } from './floatPose.js';
+import { neutral } from './floatPose.js';
 
 /*
  * Full-body performance for the opening film (run -> jump -> weightlessness
@@ -193,9 +193,10 @@ export class AstronautPerformance {
     const off = this._v.set(0, 0, 0);
     if (fl > 0) {
       // slow, bounded rotation about the long axis; a gentle sideways drift
+      // nothing holds him: a slow, free tumble about every axis (bounded, so he stays in frame)
       spin = (0.42 * Math.sin(ft * 0.11 + 0.4) + 0.18 * Math.sin(ft * 0.047 + 2.0)) * fl * (1 - 0.55 * S.pull);
-      side = (0.1 * Math.sin(ft * 0.13 + 1.3)) * fl;
-      lean += 0.06 * Math.sin(ft * 0.09) * fl;
+      side = (0.2 * Math.sin(ft * 0.083 + 1.3) + 0.06 * Math.sin(ft * 0.21)) * fl;
+      lean += (0.22 * Math.sin(ft * 0.067 + 0.5) + 0.07 * Math.sin(ft * 0.19 + 2.2)) * fl * (1 - S.pull);
       // occasional small body corrections, as if navigating
       const c = this._correction(ft);
       lean += c.pitch * fl * (1 - S.pull);
@@ -203,7 +204,7 @@ export class AstronautPerformance {
       // drawn in, he still turns slowly about every axis: nothing damps it
       side += (0.24 * Math.sin(ft * 0.061 + 0.7) + 0.08 * Math.sin(ft * 0.17)) * S.pull;
       lean += 0.12 * Math.sin(ft * 0.052 + 1.9) * S.pull;
-      off.set(0.5 * Math.sin(ft * 0.083), 0.25 * Math.sin(ft * 0.12 + 0.6), 0).multiplyScalar(fl * (1 - 0.6 * S.pull));
+      off.set(0.5 * Math.sin(ft * 0.083), 0.32 * Math.sin(ft * 0.1 + 0.6) + 0.08 * Math.sin(ft * 0.27), 0).multiplyScalar(fl * (1 - 0.6 * S.pull));
     }
     const yaw = Math.PI / 2 + heading;
     r.quaternion.setFromAxisAngle(UP, yaw);
@@ -265,11 +266,15 @@ export class AstronautPerformance {
     this.astro.update(realTime, realDt);
   }
 
-  /** Neutral zero-g posture: limbs drift independently, never in sync. */
+  /**
+   * Weightless: the relaxed neutral body posture of microgravity (arms float
+   * up to chest height, hips and knees half bent), limbs drifting
+   * independently, never in sync, and reacting to small corrections.
+   */
   _floatPose(t, S) {
     const c = this._correction(t);
     const jolt = c.jolt;
-    const P = sprawl(t);
+    const P = neutral(t, 1.25);
     // navigation corrections make the limbs react
     P.shoulderL[2] += jolt * 0.18;
     P.shoulderR[2] -= jolt * 0.14;

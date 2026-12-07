@@ -1360,7 +1360,7 @@ export class EscapeWorld {
 
     // ---- COSMIC TRAVEL: toward the planet, into a tunnel of light ----
     tl.to(S, { route: 0.56, duration: 0.16, ease: 'power1.in' }, 0.66)
-      .to(S, { bodyLean: -0.75, fov: 56, blur: 0.6, duration: 0.12 }, 0.66)
+      .to(S, { bodyLean: -0.35, fov: 56, blur: 0.6, duration: 0.12 }, 0.66) // still drifting, not flying
       .to(S, { tunnel: 1, duration: 0.08 }, 0.72);
 
     // ---- BLACK HOLE: pulled in, head first; the camera accelerates after him ----

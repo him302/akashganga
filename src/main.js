@@ -17,12 +17,15 @@ import { setupScroll } from './animations/scrollAnimation.js';
 import { createCinemaPass, applyCinema } from './components/CinemaPass.js';
 import { createCelestialMapPass } from './components/CelestialMapPass.js';
 import { createGlarePass } from './components/GlarePass.js';
+import { IntroController } from './intro/introController.js';
 import { events } from './utils/events.js';
 import { INTRO_SEC, P_INTRO } from './worlds/escapeTiming.js';
 
 /*
  * COSMIC ODYSSEY
- *   intro   two cosmic hands touch; the spark becomes light   (LoadingScene)
+ *   intro   two spiral galaxies collide and merge, the nucleus floods the
+ *           screen with light and the journey emerges        (intro/)
+ *           (?hands: the earlier intro, two cosmic hands touch  (LoadingScene))
  *   opening the astronaut's escape plays by itself; the page cannot scroll
  *           until he floats in zero gravity                         (playOpening)
  *   journey one continuous, scroll-driven film through the worlds (WorldManager)
@@ -46,14 +49,16 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const modelReady = loadAstronautGLTF();
 modelReady.catch((err) => console.error('Failed to load astronaut model', err));
 
-const loading = new LoadingScene(renderer);
+const params = new URLSearchParams(location.search);
+const USE_HANDS = params.has('hands');
+const loading = USE_HANDS ? new LoadingScene(renderer) : null;
 
 const composerTarget = new THREE.WebGLRenderTarget(window.innerWidth * PR, window.innerHeight * PR, {
   type: THREE.HalfFloatType,
   samples: 4,
 });
 const composer = new EffectComposer(renderer, composerTarget);
-const renderPass = new RenderPass(loading.scene, loading.camera);
+const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); // scene set below
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.65, 0.82);
 
 const journey = new WorldManager(renderer, { astronaut: modelReady, bloom });
@@ -68,12 +73,25 @@ const distortion = new ShaderPass({
     uStrength: { value: 0 },
     uPinch: { value: 0 },
     uAspect: { value: window.innerWidth / window.innerHeight },
+    // gravitational lensing around up to two masses: (screen u, v, strength)
+    uL1: { value: new THREE.Vector3() },
+    uL2: { value: new THREE.Vector3() },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform float uRadius, uStrength, uPinch, uAspect;
+    uniform vec3 uL1, uL2;
     varying vec2 vUv;
+    // light passing a mass is bent toward it: the image is pulled in around it
+    vec2 lens(vec3 L){
+      if (L.z <= 0.0) return vec2(0.0);
+      vec2 d = vUv - L.xy; d.x *= uAspect;
+      float r = length(d);
+      vec2 o = -(d / max(r, 1e-4)) * L.z / (r + 0.03) * smoothstep(0.0, 0.05, r);
+      o.x /= uAspect;
+      return o;
+    }
     void main(){
       vec2 d = vUv - 0.5;
       d.x *= uAspect;
@@ -84,6 +102,7 @@ const distortion = new ShaderPass({
       off -= uPinch * 0.006 * exp(-r * r * 30.0) * smoothstep(0.0, 0.05, r);
       vec2 o = dir * off;
       o.x /= uAspect;
+      o += lens(uL1) + lens(uL2);
       vec3 c;
       c.r = texture2D(tDiffuse, vUv + o * 1.15).r;
       c.g = texture2D(tDiffuse, vUv + o).g;
@@ -125,7 +144,6 @@ events.on('step', () => audio.step());
 journey.on('transition', (mode) => (mode === TRANSITION.HYPERSPACE ? audio.whoosh() : audio.shimmer()));
 
 /* ---------------- sequence ---------------- */
-const params = new URLSearchParams(location.search);
 const SKIP_INTRO = params.has('skip');
 const NO_OPENING = params.has('nointro'); // dev: straight to the scroll-driven part
 let inJourney = false;
@@ -203,7 +221,11 @@ async function startJourney({ instant = false } = {}) {
   journeyPass.enabled = true;
   distortion.enabled = false;
   celestial.enabled = false;
-  loading.scene.visible = false;
+  if (loading) loading.scene.visible = false;
+  if (intro) {
+    intro.dispose();
+    intro = null;
+  }
   document.documentElement.classList.add('is-journey');
   flash.style.opacity = 0;
   const opened = firstWorld.then(playOpening);
@@ -247,8 +269,30 @@ async function runIntro() {
   }).play();
 }
 
+/* ---------------- the galaxy collision ---------------- */
+let intro = null;
+if (!USE_HANDS && !SKIP_INTRO) {
+  const phone = Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.deviceMemory && navigator.deviceMemory < 4);
+  intro = new IntroController({
+    renderer,
+    glare,
+    bloom,
+    distortion,
+    quality: phone ? 0.5 : 1,
+    // at full white the journey takes over (startJourney reveals it)
+    onEnterJourney: () => Promise.all([firstWorld, modelReady]).then(() => startJourney()),
+  });
+  renderPass.scene = intro.scene;
+  renderPass.camera = intro.camera;
+  celestial.enabled = false;
+  intro.start();
+} else if (loading) {
+  renderPass.scene = loading.scene;
+  renderPass.camera = loading.camera;
+}
+
 if (SKIP_INTRO) Promise.all([firstWorld, modelReady]).then(() => startJourney({ instant: true }));
-else runIntro();
+else if (USE_HANDS) runIntro();
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
@@ -259,7 +303,8 @@ function frame() {
     stepOpening(dt);
     journey.update(t, dt);
   }
-  else {
+  else if (intro) intro.update(t, dt);
+  else if (loading) {
     loading.update(t, dt);
     celestial.uniforms.uTime.value = t;
     // the glare is centred on the contact point exactly as it lands on screen
@@ -277,7 +322,8 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  loading.resize(w, h);
+  loading?.resize(w, h);
+  intro?.resize(w, h);
   journey.resize(w, h);
   distortion.uniforms.uAspect.value = w / h;
   celestial.uniforms.uAspect.value = w / h;
@@ -285,4 +331,4 @@ window.addEventListener('resize', () => {
 });
 
 // expose for debugging in the console
-window.__space = { loading, journey, renderer, composer, bloom, cinemaPass, celestial, glare, gsap, opening };
+window.__space = { loading, get intro() { return intro; }, journey, renderer, composer, bloom, cinemaPass, celestial, glare, distortion, gsap, opening };
